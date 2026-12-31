@@ -27,23 +27,44 @@ jobs:
           i686-w64-mingw32-gcc --version
           i686-w64-mingw32-windres --version
 
-      - name: Prepare legacy WinBoard makefile
+      - name: Prepare and preflight WinBoard sources/resources
         working-directory: winboard
         shell: bash
         run: |
-          # -mno-cygwin was removed from modern MinGW GCC.
+          set -euxo pipefail
+          # Modern MinGW no longer accepts the historical -mno-cygwin flag.
           sed -i 's/CFCYG = -mno-cygwin -DUSE_I64/CFCYG = -DUSE_I64/' makefile.gcc
           sed -i 's/LFCYG = -mno-cygwin -lmsvcrt/LFCYG = -lmsvcrt/' makefile.gcc
-          # The original Help Workshop compiler is obsolete and is not needed
-          # to link the GUI executable. Keep the source/help files untouched.
+          # Help Workshop is a legacy Windows-only tool; the executable does not need
+          # the generated .hlp file at link time.
           sed -i 's/$(PROJ).exe: $(OBJS) $(PROJ).hlp/$(PROJ).exe: $(OBJS)/' makefile.gcc
-          # Ensure resource preprocessing uses the Windows x86 compiler, not host Linux gcc.
-          sed -i 's|windres $(DEFS)|i686-w64-mingw32-windres --preprocessor=i686-w64-mingw32-cpp $(DEFS)|' makefile.gcc
-          grep -nE 'CFCYG|LFCYG|windres|winboard.exe:' makefile.gcc || true
+          # Resource scripts use Windows path separators. Convert the manifest path
+          # to a portable path for the Linux-hosted windres.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("winboard.rc")
+          s = p.read_text(encoding="latin-1")
+          old = r'res\\winboard.exe.manifest'
+          new = 'res/winboard.exe.manifest'
+          if old not in s:
+              raise SystemExit("ERRO: referência do manifest não encontrada no winboard.rc")
+          s = s.replace(old, new)
+          p.write_text(s, encoding="latin-1")
+          PY
+          # Validate every local file reference used by the manifest resource.
+          test -s res/winboard.exe.manifest
+          grep -n 'MANIFEST_RESOURCE_ID' winboard.rc
+          grep -n 'MANIFEST_RESOURCE_ID' winboard.rc | grep -q 'res/winboard.exe.manifest'
+          # Verify resource compiler can preprocess the .rc before compiling 25 C units.
+          i686-w64-mingw32-windres --preprocessor=i686-w64-mingw32-cpp -D_WIN32_IE=0x0300 -DWIN32 --include-dir .. winboard.rc -O coff -o /tmp/wbres-preflight.o
+          rm -f /tmp/wbres-preflight.o
+          make clean
 
-      - name: Compile WinBoard
+      - name: Compile WinBoard (keep complete diagnostic log)
+        shell: bash
         run: |
-          make -C winboard -f makefile.gcc CC=i686-w64-mingw32-gcc
+          set -o pipefail
+          make -C winboard -f makefile.gcc CC=i686-w64-mingw32-gcc 2>&1 | tee winboard-build.log
           test -s winboard/winboard.exe
 
       - name: Verify executable architecture and imports
@@ -55,6 +76,15 @@ jobs:
             echo 'ERRO: o executável não é PE32/i386.'
             exit 1
           fi
+
+      - name: Upload diagnostic log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: winboard-build-diagnostics
+          path: winboard-build.log
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload WinBoard x86 executable
         uses: actions/upload-artifact@v4
