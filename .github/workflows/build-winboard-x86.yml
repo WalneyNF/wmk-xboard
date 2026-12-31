@@ -1,0 +1,66 @@
+name: Build WinBoard (Windows x86)
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - 'winboard/**'
+      - '.github/workflows/build-winboard-x86.yml'
+      - '*.c'
+      - '*.h'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-winboard-x86:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install 32-bit MinGW-w64 toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y make gcc-mingw-w64-i686 binutils-mingw-w64-i686
+          i686-w64-mingw32-gcc --version
+          i686-w64-mingw32-windres --version
+
+      - name: Prepare legacy WinBoard makefile
+        working-directory: winboard
+        shell: bash
+        run: |
+          # -mno-cygwin was removed from modern MinGW GCC.
+          sed -i 's/CFCYG = -mno-cygwin -DUSE_I64/CFCYG = -DUSE_I64/' makefile.gcc
+          sed -i 's/LFCYG = -mno-cygwin -lmsvcrt/LFCYG = -lmsvcrt/' makefile.gcc
+          # The original Help Workshop compiler is obsolete and is not needed
+          # to link the GUI executable. Keep the source/help files untouched.
+          sed -i 's/$(PROJ).exe: $(OBJS) $(PROJ).hlp/$(PROJ).exe: $(OBJS)/' makefile.gcc
+          sudo ln -sf "$(command -v i686-w64-mingw32-windres)" /usr/local/bin/windres
+          grep -nE '^(CFCYG|LFCYG|$(PROJ).exe:)' makefile.gcc || true
+
+      - name: Compile WinBoard
+        run: |
+          make -C winboard -f makefile.gcc CC=i686-w64-mingw32-gcc
+          test -s winboard/winboard.exe
+
+      - name: Verify executable architecture and imports
+        run: |
+          i686-w64-mingw32-objdump -f winboard/winboard.exe
+          i686-w64-mingw32-objdump -p winboard/winboard.exe > winboard-imports.txt
+          grep -E 'DLL Name:|Subsystem|ImageBase' winboard-imports.txt || true
+          if ! i686-w64-mingw32-objdump -f winboard/winboard.exe | grep -q 'pei-i386'; then
+            echo 'ERRO: o executável não é PE32/i386.'
+            exit 1
+          fi
+
+      - name: Upload WinBoard x86 executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: winboard-4.8.0-windows-x86
+          path: |
+            winboard/winboard.exe
+            winboard-imports.txt
+          if-no-files-found: error
+          retention-days: 14
