@@ -37,8 +37,9 @@ jobs:
           # The original Help Workshop compiler is obsolete and is not needed
           # to link the GUI executable. Keep the source/help files untouched.
           sed -i 's/$(PROJ).exe: $(OBJS) $(PROJ).hlp/$(PROJ).exe: $(OBJS)/' makefile.gcc
-          sudo ln -sf "$(command -v i686-w64-mingw32-windres)" /usr/local/bin/windres
-          grep -nE '^(CFCYG|LFCYG|$(PROJ).exe:)' makefile.gcc || true
+          # Ensure resource preprocessing uses the Windows x86 compiler, not host Linux gcc.
+          sed -i 's|windres $(DEFS)|i686-w64-mingw32-windres --preprocessor=i686-w64-mingw32-gcc $(DEFS)|' makefile.gcc
+          grep -nE 'CFCYG|LFCYG|windres|winboard.exe:' makefile.gcc || true
 
       - name: Compile WinBoard
         run: |
