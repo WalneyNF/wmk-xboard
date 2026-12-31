@@ -2,9 +2,10 @@ name: Build WinBoard (Windows x86)
 
 on:
   push:
-    branches: [ master ]
+    branches: [ master, wmk-winboard-base ]
     paths:
       - 'winboard/**'
+      - 'referencia/winboard-4.5/**'
       - '.github/workflows/build-winboard-x86.yml'
       - '*.c'
       - '*.h'
@@ -90,6 +91,26 @@ jobs:
           name: winboard-build-diagnostics
           path: winboard-build.log
           if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Prepare WMK portable package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/WMK-WinBoard
+          cp winboard/winboard.exe dist/WMK-WinBoard/
+          if [ -d referencia/winboard-4.5/winboard ]; then
+            cp -a referencia/winboard-4.5/winboard/. dist/WMK-WinBoard/
+            rm -f dist/WMK-WinBoard/winboard.exe dist/WMK-WinBoard/UnInstall.exe
+            cp winboard/winboard.exe dist/WMK-WinBoard/winboard.exe
+          fi
+          test -s dist/WMK-WinBoard/winboard.exe
+      - name: Upload WMK portable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: WMK-WinBoard-portable-x86
+          path: dist/WMK-WinBoard/
+          if-no-files-found: error
           retention-days: 14
 
       - name: Upload WinBoard x86 executable
