@@ -38,7 +38,7 @@ jobs:
           sed -i 's|windres $(DEFS)|i686-w64-mingw32-windres --preprocessor=i686-w64-mingw32-cpp $(DEFS)|' makefile.gcc
           grep -q 'i686-w64-mingw32-windres --preprocessor=i686-w64-mingw32-cpp' makefile.gcc
           # Linux runners use case-sensitive paths; Windows SDK headers do not.
-          sed -i 's|<Windowsx.h>|<windowsx.h>|g' wsettings.c
+          grep -RIl '<Windowsx.h>' .. --include='*.c' --include='*.h' | xargs -r sed -i 's|<Windowsx.h>|<windowsx.h>|g'
           # Help Workshop is a legacy Windows-only tool; the executable does not need
           # the generated .hlp file at link time.
           sed -i 's/$(PROJ).exe: $(OBJS) $(PROJ).hlp/$(PROJ).exe: $(OBJS)/' makefile.gcc
