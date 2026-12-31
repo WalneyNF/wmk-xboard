@@ -58,7 +58,7 @@ jobs:
           # Verify resource compiler can preprocess the .rc before compiling 25 C units.
           i686-w64-mingw32-windres --preprocessor=i686-w64-mingw32-cpp -D_WIN32_IE=0x0300 -DWIN32 --include-dir .. winboard.rc -O coff -o /tmp/wbres-preflight.o
           rm -f /tmp/wbres-preflight.o
-          make clean
+          make -f makefile.gcc clean
 
       - name: Compile WinBoard (keep complete diagnostic log)
         shell: bash
