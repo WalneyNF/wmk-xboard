@@ -38,7 +38,7 @@ jobs:
           # to link the GUI executable. Keep the source/help files untouched.
           sed -i 's/$(PROJ).exe: $(OBJS) $(PROJ).hlp/$(PROJ).exe: $(OBJS)/' makefile.gcc
           # Ensure resource preprocessing uses the Windows x86 compiler, not host Linux gcc.
-          sed -i 's|windres $(DEFS)|i686-w64-mingw32-windres --preprocessor=i686-w64-mingw32-gcc $(DEFS)|' makefile.gcc
+          sed -i 's|windres $(DEFS)|i686-w64-mingw32-windres --preprocessor=i686-w64-mingw32-cpp $(DEFS)|' makefile.gcc
           grep -nE 'CFCYG|LFCYG|windres|winboard.exe:' makefile.gcc || true
 
       - name: Compile WinBoard
